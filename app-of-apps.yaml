@@ -1,0 +1,39 @@
+---
+# argocd/app-of-apps.yaml
+# Root Application — bootstraps the entire DBaaS demo.
+# Apply this once with: oc apply -f argocd/app-of-apps.yaml
+#
+# ArgoCD will then manage all child Applications below,
+# detecting any new database instance manifests committed to Git.
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dbaas-demo-root
+  namespace: openshift-gitops
+  labels:
+    app.kubernetes.io/part-of: dbaas-demo
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    # REPLACE with your fork of this repository
+    repoURL: https://github.com/your-org/dbaas-demo.git
+    targetRevision: main
+    path: argocd
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshift-gitops
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground

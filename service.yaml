@@ -1,0 +1,36 @@
+---
+# app/postgres/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app-postgres
+  namespace: dbaas-postgres-demo
+  labels:
+    app: demo-app-postgres
+    app.kubernetes.io/part-of: dbaas-demo
+spec:
+  selector:
+    app: demo-app-postgres
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+  type: ClusterIP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: demo-app-postgres
+  namespace: dbaas-postgres-demo
+  labels:
+    app: demo-app-postgres
+    app.kubernetes.io/part-of: dbaas-demo
+spec:
+  to:
+    kind: Service
+    name: demo-app-postgres
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

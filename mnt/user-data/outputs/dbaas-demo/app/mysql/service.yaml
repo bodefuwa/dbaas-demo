@@ -1,0 +1,36 @@
+---
+# app/mysql/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app-mysql
+  namespace: dbaas-mysql-demo
+  labels:
+    app: demo-app-mysql
+    app.kubernetes.io/part-of: dbaas-demo
+spec:
+  selector:
+    app: demo-app-mysql
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+  type: ClusterIP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: demo-app-mysql
+  namespace: dbaas-mysql-demo
+  labels:
+    app: demo-app-mysql
+    app.kubernetes.io/part-of: dbaas-demo
+spec:
+  to:
+    kind: Service
+    name: demo-app-mysql
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

@@ -1,0 +1,97 @@
+---
+# app/postgres/deployment.yaml
+# Sample application Deployment demonstrating how a developer app
+# consumes the DBaaS-provisioned PostgreSQL connection secret.
+#
+# Key pattern: the Secret created by the CNPG operator is mounted
+# as environment variables — the app never hard-codes credentials.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app-postgres
+  namespace: dbaas-postgres-demo
+  labels:
+    app: demo-app-postgres
+    app.kubernetes.io/part-of: dbaas-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-app-postgres
+  template:
+    metadata:
+      labels:
+        app: demo-app-postgres
+    spec:
+      containers:
+        - name: app
+          image: node:20-alpine
+          command: ["node", "/app/app.js"]
+
+          ports:
+            - containerPort: 3000
+              name: http
+
+          # ---------------------------------------------------------------
+          # Secret injection pattern — credentials come from the CNPG-managed
+          # Secret, not from a ConfigMap or hardcoded values.
+          # ---------------------------------------------------------------
+          env:
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-postgres-demo-db-credentials
+                  key: host
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-postgres-demo-db-credentials
+                  key: port
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-postgres-demo-db-credentials
+                  key: dbname
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-postgres-demo-db-credentials
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-postgres-demo-db-credentials
+                  key: password
+
+          # Health checks
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          # Mount app code from ConfigMap (demo convenience — use an image in production)
+          volumeMounts:
+            - name: app-code
+              mountPath: /app
+
+      volumes:
+        - name: app-code
+          configMap:
+            name: demo-app-postgres-code

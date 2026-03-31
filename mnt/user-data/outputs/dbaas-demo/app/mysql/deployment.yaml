@@ -1,0 +1,92 @@
+---
+# app/mysql/deployment.yaml
+# Sample application Deployment demonstrating how a developer app
+# consumes the DBaaS-provisioned MySQL connection secret.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app-mysql
+  namespace: dbaas-mysql-demo
+  labels:
+    app: demo-app-mysql
+    app.kubernetes.io/part-of: dbaas-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-app-mysql
+  template:
+    metadata:
+      labels:
+        app: demo-app-mysql
+    spec:
+      containers:
+        - name: app
+          image: node:20-alpine
+          command: ["node", "/app/app.js"]
+
+          ports:
+            - containerPort: 3000
+              name: http
+
+          # ---------------------------------------------------------------
+          # Secret injection — credentials come from the MySQL Operator-managed
+          # Secret, never from hardcoded values.
+          # ---------------------------------------------------------------
+          env:
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-mysql-demo-db-credentials
+                  key: host
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-mysql-demo-db-credentials
+                  key: port
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-mysql-demo-db-credentials
+                  key: dbname
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-mysql-demo-db-credentials
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dbaas-mysql-demo-db-credentials
+                  key: password
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          volumeMounts:
+            - name: app-code
+              mountPath: /app
+
+      volumes:
+        - name: app-code
+          configMap:
+            name: demo-app-mysql-code

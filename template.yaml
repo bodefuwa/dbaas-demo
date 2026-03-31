@@ -1,0 +1,165 @@
+---
+# developer-hub/template/template.yaml
+# Red Hat Developer Hub (Backstage) Software Template
+# Registered in the Developer Hub catalog to give developers
+# a self-service form for provisioning a DBaaS instance.
+#
+# To register:
+#   Developer Hub → Catalog → Register Existing Component
+#   URL: <repo>/developer-hub/template/template.yaml
+
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: dbaas-provision
+  title: Provision a Database (DBaaS)
+  description: >
+    Provision a production-ready PostgreSQL or MySQL database on OpenShift.
+    Your connection secret will be available in your app namespace automatically.
+  tags:
+    - database
+    - dbaas
+    - postgresql
+    - mysql
+    - gitops
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+spec:
+  owner: platform-engineering
+  type: infrastructure
+
+  # -----------------------------------------------------------------------
+  # Step 1: Developer fills out this form in the portal
+  # -----------------------------------------------------------------------
+  parameters:
+    - title: Database Details
+      required:
+        - appName
+        - dbType
+        - dbSize
+        - ownerTeam
+      properties:
+        appName:
+          title: Application Name
+          type: string
+          description: >
+            Name of your application. This becomes the namespace and database name.
+          pattern: "^[a-z0-9-]{3,32}$"
+          ui:autofocus: true
+          ui:help: "Lowercase letters, numbers, and hyphens only. 3–32 characters."
+
+        dbType:
+          title: Database Type
+          type: string
+          description: Choose the database engine for your application.
+          enum:
+            - postgresql
+            - mysql
+          enumNames:
+            - "PostgreSQL 15 (recommended)"
+            - "MySQL 8.0"
+          default: postgresql
+
+        dbSize:
+          title: Database Size
+          type: string
+          description: Storage allocation for your database.
+          enum:
+            - small
+            - medium
+            - large
+          enumNames:
+            - "Small  — 5 Gi  (dev / test)"
+            - "Medium — 20 Gi (staging / light production)"
+            - "Large  — 100 Gi (production)"
+          default: small
+
+        ownerTeam:
+          title: Owning Team
+          type: string
+          description: Your team name, used for labeling and access control.
+          ui:help: "e.g. payments-team, identity-platform"
+
+        enableBackups:
+          title: Enable Automated Backups
+          type: boolean
+          default: true
+          description: Daily backups with 7-day retention. Recommended for all environments.
+
+    - title: Repository Location
+      required:
+        - repoUrl
+      properties:
+        repoUrl:
+          title: GitOps Repository
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts:
+              - github.com
+              - gitlab.com
+
+  # -----------------------------------------------------------------------
+  # Step 2: Scaffolder actions — generate files and open a pull request
+  # -----------------------------------------------------------------------
+  steps:
+    - id: fetch-skeleton
+      name: Render instance manifests
+      action: fetch:template
+      input:
+        url: ./skeleton
+        values:
+          appName: ${{ parameters.appName }}
+          dbType: ${{ parameters.dbType }}
+          dbSize: ${{ parameters.dbSize }}
+          ownerTeam: ${{ parameters.ownerTeam }}
+          enableBackups: ${{ parameters.enableBackups }}
+
+    - id: publish
+      name: Open Pull Request in GitOps repo
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        title: "feat(dbaas): provision ${{ parameters.dbType }} for ${{ parameters.appName }}"
+        branchName: "dbaas/${{ parameters.appName }}-${{ parameters.dbType }}"
+        description: |
+          ## DBaaS Provisioning Request
+
+          | Field | Value |
+          |-------|-------|
+          | Application | `${{ parameters.appName }}` |
+          | Database Type | `${{ parameters.dbType }}` |
+          | Size | `${{ parameters.dbSize }}` |
+          | Owner Team | `${{ parameters.ownerTeam }}` |
+          | Backups | `${{ parameters.enableBackups }}` |
+
+          **Automated provisioning** — merging this PR will trigger ArgoCD
+          to provision the database and inject the connection secret into
+          the `${{ parameters.appName }}` namespace.
+        targetPath: instances/${{ parameters.dbType }}/${{ parameters.appName }}
+
+    - id: register
+      name: Register component in catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.remoteUrl }}
+        catalogInfoPath: "/catalog-info.yaml"
+
+  # -----------------------------------------------------------------------
+  # Step 3: What the developer sees after submission
+  # -----------------------------------------------------------------------
+  output:
+    links:
+      - title: View Pull Request
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Open in Developer Hub Catalog
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}
+    text:
+      - title: What happens next
+        content: |
+          1. Your pull request has been opened in the GitOps repository.
+          2. After approval and merge, ArgoCD will automatically provision your database.
+          3. A Kubernetes Secret named `${{ parameters.appName }}-db-credentials`
+             will be created in the `${{ parameters.appName }}` namespace.
+          4. Mount that secret in your Deployment to connect to the database.
